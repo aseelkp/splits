@@ -18,6 +18,7 @@ TOOLS = {
     "get_last_session",
     "get_exercise_history",
     "list_exercises",
+    "create_exercise",
     "update_set",
     "delete_set",
     "delete_session",
@@ -107,6 +108,20 @@ def test_log_session_returns_ids_units_dates_and_created_exercises(client):
     assert session["run"]["distance_km"] == 2.5
     assert data["created_exercises"] == ["Bench press"]
     assert log(client)["created_exercises"] == []
+
+
+def test_create_exercise_then_log_a_timed_set(client):
+    is_error, ex, text = call(client, "create_exercise", name="Cycling")
+    assert not is_error, text
+    assert ex["name"] == "Cycling" and ex["category"] == "other"
+
+    is_error, _, text = call(client, "create_exercise", name="cycling")
+    assert is_error and "already exists" in text
+
+    data = log(client, type="other", sets=[{"exercise": "cycling", "duration_seconds": 1200}])
+    assert data["created_exercises"] == []
+    assert data["session"]["sets"][0]["exercise"] == "Cycling"
+    assert data["session"]["sets"][0]["duration_seconds"] == 1200
 
 
 def test_read_tools(client):

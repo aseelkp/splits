@@ -20,8 +20,9 @@ from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
 from app.db import SessionLocal
-from app.models import SessionType
+from app.models import Category, SessionType, Unit
 from app.schemas import (
+    ExerciseIn,
     ExerciseOut,
     HistorySet,
     LogResult,
@@ -45,7 +46,8 @@ Workflow: to record a workout call log_session once. Read the result: it lists e
 id, unit and date, and says which exercises were newly created. If something is wrong, fix it with \
 update_set, delete_set or delete_session using the ids from the result, rather than logging again. \
 To compare with history use get_last_session or get_exercise_history. Call list_exercises first if \
-you are unsure of the exact exercise names, so you reuse them instead of creating near-duplicates. \
+you are unsure of the exact exercise names, so you reuse them instead of creating near-duplicates. To add an exercise without logging it (for example \
+Cycling) call create_exercise; timed exercises are logged with duration_seconds. \
 A routine is the planned exercise list for a kind of session (push, pull, ...): read it with \
 get_routine and change it with set_routine.\
 """
@@ -183,6 +185,31 @@ def list_exercises() -> ExerciseList:
     """
     with _db() as db:
         return ExerciseList(exercises=exercises.list_exercises(db))
+
+
+@mcp.tool(annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False))
+def create_exercise(
+    name: Annotated[str, Field(description='Exercise name, e.g. "Cycling". Case-insensitive; must not already exist.')],
+    category: Annotated[
+        Category, Field(description="push, pull, legs, core or other. Use other for cardio such as cycling.")
+    ] = Category.other,
+    default_unit: Annotated[Unit, Field(description="kg or lbs, used when a set gives a weight without a unit.")] = Unit.kg,
+    notes: Annotated[str | None, Field(description="Optional free-text note about the exercise.")] = None,
+) -> ExerciseOut:
+    """Add a new exercise to the list without logging a set.
+
+    Use when the user wants an exercise to exist before doing it (for example "add Cycling"). You do
+    not need this just to log a workout: log_session creates unknown exercises automatically. For a
+    timed exercise like cycling, log it with duration_seconds, for example
+    {"exercise": "Cycling", "duration_seconds": 1200}.
+
+    Returns the saved exercise (id, name, category, default_unit, notes). Fails if an exercise with
+    that name already exists; call list_exercises and reuse it.
+    """
+    with _db() as db:
+        return exercises.create_exercise(
+            db, ExerciseIn(name=name, category=category, default_unit=default_unit, notes=notes)
+        )
 
 
 @mcp.tool(annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True))
