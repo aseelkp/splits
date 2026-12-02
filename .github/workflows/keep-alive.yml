@@ -1,0 +1,20 @@
+name: Keep database awake
+
+# Free Supabase projects pause after ~7 days without activity. This pings an endpoint that runs
+# a query twice a week. Set the repo variable APP_URL (Settings > Secrets and variables > Actions
+# > Variables), e.g. https://your-app.vercel.app, with no trailing slash.
+on:
+  schedule:
+    - cron: "30 3 * * 1,4"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the database health endpoint
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then echo "Set the APP_URL repository variable"; exit 1; fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 60 "$APP_URL/api/health/db"

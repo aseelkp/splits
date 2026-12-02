@@ -1,14 +1,19 @@
 import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 
-from fastapi import FastAPI, Request
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import auth
 from app.config import get_settings
+from app.db import get_db
 from app.mcp_server import McpGateway
 from app.routers import exercises, routines, sessions
+from app.services import health as health_service
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError, ServiceError
 
 settings = get_settings()
@@ -53,6 +58,14 @@ app.include_router(routines.router)
 
 @app.get("/api/health", tags=["meta"])
 def health():
+    return {"status": "ok"}
+
+
+@app.get("/api/health/db", tags=["meta"])
+def health_db(db: Annotated[Session, Depends(get_db)]):
+    """Touches the database. A scheduled ping here stops Supabase pausing the project when idle."""
+    if not health_service.database_is_up(db):
+        return JSONResponse({"status": "database unreachable"}, status_code=503)
     return {"status": "ok"}
 
 

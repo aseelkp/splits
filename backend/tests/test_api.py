@@ -9,7 +9,7 @@ from app.db import get_db
 from app.main import app
 
 PASSWORD = "correct horse"
-OPEN_PATHS = {"/api/health", "/api/docs", "/api/openapi.json", "/api/auth/login", "/api/auth/logout", "/api/auth/me"}
+OPEN_PATHS = {"/api/health", "/api/health/db","/api/docs", "/api/openapi.json", "/api/auth/login", "/api/auth/logout", "/api/auth/me"}
 
 
 @pytest.fixture
@@ -58,6 +58,16 @@ def test_every_route_requires_login_except_the_open_ones(client):
 
 def test_health_is_public(client):
     assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_health_db_is_public_and_reports_database_state(client, monkeypatch):
+    assert client.get("/api/health/db").json() == {"status": "ok"}
+
+    from app.services import health
+
+    monkeypatch.setattr(health, "database_is_up", lambda db: False)
+    r = client.get("/api/health/db")
+    assert r.status_code == 503 and r.json() == {"status": "database unreachable"}
 
 
 def test_login_logout_and_me(client):
